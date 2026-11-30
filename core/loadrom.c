@@ -39,6 +39,7 @@
 
 #include <ctype.h>
 #include "shared.h"
+#include "vdp_mdp.h"
 
 /*** ROM Information ***/
 #define ROMCONSOLE    256
@@ -689,6 +690,7 @@ int load_rom(char *filename)
     
   /* initialize ROM size */
   cart.romsize = size;
+  mdp_detect(cart.rom, size);
 
   /* get infos from ROM header */
   getrominfo((char *)(cart.rom));

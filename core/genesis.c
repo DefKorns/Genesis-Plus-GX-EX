@@ -40,6 +40,7 @@
  ****************************************************************************************/
 
 #include "shared.h"
+#include "vdp_mdp.h"
 
 #ifdef USE_DYNAMIC_ALLOC
 external_t *ext;
@@ -99,6 +100,8 @@ void gen_init(void)
       zbank_memory_map[i].read    = zbank_read_vdp;
       zbank_memory_map[i].write   = zbank_write_vdp;
     }
+
+    mdp_memory_map_init();
 
     /* $E00000-$FFFFFF : Work RAM (64k) */
     for (i=0xe0; i<0x100; i++)
@@ -419,6 +422,8 @@ void gen_tmss_w(unsigned int offset, unsigned int data)
       zbank_memory_map[i].read    = zbank_read_vdp;
       zbank_memory_map[i].write   = zbank_write_vdp;
     }
+
+    mdp_memory_map_init();
   }
   else
   {

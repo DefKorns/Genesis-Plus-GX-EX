@@ -40,6 +40,7 @@
  ****************************************************************************************/
 
 #include "shared.h"
+#include "vdp_mdp.h"
 #include "hvc.h"
 
 #if 0
@@ -83,8 +84,8 @@ static void vdp_set_all_vram(const uint8 *src);
 
 /* VDP context */
 uint8 ALIGNED_(4) sat[0x400];     /* Internal copy of sprite attribute table */
-uint8 ALIGNED_(4) vram[0x10000];  /* Video RAM (64K x 8-bit) */
-uint8 ALIGNED_(4) cram[0x80];     /* On-chip color RAM (64 x 9-bit) */
+uint8 ALIGNED_(4) vram[0x20000];  /* Video RAM (64K x 8-bit, 128K in mdp mode) */
+uint8 ALIGNED_(4) cram[0x100];    /* On-chip color RAM (64 x 9-bit, 128 in mdp mode) */
 uint8 ALIGNED_(4) vsram[0x80];    /* On-chip vertical scroll RAM (40 x 11-bit) */
 uint8 reg[0x20];                  /* Internal VDP registers (23 x 8-bit) */
 uint8 hint_pending;               /* 0= Line interrupt is pending */
@@ -2341,7 +2342,7 @@ static void vdp_bus_w(unsigned int data)
     case 0x03:  /* CRAM */
     {
       /* Pointer to CRAM 9-bit word */
-      uint16 *p = (uint16 *)&cram[addr & 0x7E];
+      uint16 *p = (uint16 *)&cram[addr & cram_amask];
 
       /* Pack 16-bit bus data (BBB0GGG0RRR0) to 9-bit CRAM data (BBBGGGRRR) */
       data = ((data & 0xE00) >> 3) | ((data & 0x0E0) >> 2) | ((data & 0x00E) >> 1);
@@ -2350,7 +2351,7 @@ static void vdp_bus_w(unsigned int data)
       if (data != *p)
       {
         /* CRAM index (64 words) */
-        int index = (addr >> 1) & 0x3F;
+        int index = (addr >> 1) & cram_imask;
 
         /* Write CRAM data */
         *p = data;
@@ -2682,7 +2683,7 @@ static unsigned int vdp_68k_data_r_m5(void)
     case 0x08:
     {
       /* Read 9-bit word from CRAM */
-      data = *(uint16 *)&cram[addr & 0x7E];
+      data = *(uint16 *)&cram[addr & cram_amask];
 
       /* Unpack 9-bit CRAM data (BBBGGGRRR) to 16-bit bus data (BBB0GGG0RRR0) */
       data = ((data & 0x1C0) << 3) | ((data & 0x038) << 2) | ((data & 0x007) << 1);
@@ -2835,7 +2836,7 @@ static void vdp_z80_data_w_m5(unsigned int data)
     case 0x03:  /* CRAM */
     {
       /* Pointer to CRAM word */
-      uint16 *p = (uint16 *)&cram[addr & 0x7E];
+      uint16 *p = (uint16 *)&cram[addr & cram_amask];
 
       /* Pack 8-bit value into 9-bit CRAM data */
       if (addr & 1)
@@ -2853,7 +2854,7 @@ static void vdp_z80_data_w_m5(unsigned int data)
       if (data != *p)
       {
         /* CRAM index (64 words) */
-        int index = (addr >> 1) & 0x3F;
+        int index = (addr >> 1) & cram_imask;
 
         /* Write CRAM data */
         *p = data;
@@ -2950,7 +2951,7 @@ static unsigned int vdp_z80_data_r_m5(void)
     case 0x08: /* CRAM */
     {
       /* Read CRAM data */
-      data = *(uint16 *)&cram[addr & 0x7E];
+      data = *(uint16 *)&cram[addr & cram_amask];
 
       /* Unpack 9-bit CRAM data (BBBGGGRRR) to 16-bit data (BBB0GGG0RRR0) */
       data = ((data & 0x1C0) << 3) | ((data & 0x038) << 2) | ((data & 0x007) << 1);
@@ -3373,13 +3374,13 @@ static void vdp_dma_fill(unsigned int length)
       do
       {
         /* Pointer to CRAM 9-bit word */
-        uint16 *p = (uint16 *)&cram[addr & 0x7E];
+        uint16 *p = (uint16 *)&cram[addr & cram_amask];
 
         /* Check if CRAM data is being modified */
         if (data != *p)
         {
           /* CRAM index (64 words) */
-          int index = (addr >> 1) & 0x3F;
+          int index = (addr >> 1) & cram_imask;
 
           /* Write CRAM data */
           *p = data;
@@ -3451,4 +3452,9 @@ static void vdp_set_all_vram(const uint8 *src)
       memcpy(vram + addr, src + addr, 32);
     }
   }
+}
+
+void vdp_reg_w_ext(unsigned int r, unsigned int d, unsigned int cycles)
+{
+  vdp_reg_w(r, d, cycles);
 }

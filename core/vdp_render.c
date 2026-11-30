@@ -41,6 +41,7 @@
  ****************************************************************************************/
 
 #include "shared.h"
+#include "vdp_mdp.h"
 #include "md_ntsc.h"
 #include "sms_ntsc.h"
 
@@ -1199,6 +1200,9 @@ void color_update_m4(int index, unsigned int data)
 
 void color_update_m5(int index, unsigned int data)
 {
+  if (mdp_mode)
+    return;
+
   /* Palette Mode */
   if (!(reg[0] & 0x04))
   {
@@ -4814,8 +4818,16 @@ void render_reset(void)
 /* Line rendering functions                                                 */
 /*--------------------------------------------------------------------------*/
 
+static void mdp_render_line(int line);
+
 void render_line(int line)
 {
+  if (mdp_mode)
+  {
+    mdp_render_line(line);
+    return;
+  }
+
   /* Check display status */
   if (reg[1] & 0x40)
   {
@@ -4940,4 +4952,368 @@ void remap_line(int line)
     }
  #endif
   }
+}
+
+/*--------------------------------------------------------------------------*/
+/* Sega prototype Mega Drive (mdp) line renderer                            */
+/*--------------------------------------------------------------------------*/
+
+static uint16 mdp_plane_b[0x200];
+static uint16 mdp_plane_a[0x200];
+static uint16 mdp_sprites[0x200];
+
+static unsigned int mdp_vw(unsigned int address)
+{
+  return *(uint16 *)&vram[address & 0x1FFFE];
+}
+
+static unsigned int mdp_tile_color(unsigned int tile, int ix, int iy)
+{
+  unsigned int b = vram[((tile * 32 + iy * 4 + (ix >> 1)) & 0x1FFFF) ^ 1];
+  return (ix & 1) ? (b & 0x0F) : (b >> 4);
+}
+
+static void mdp_update_pixels(void)
+{
+  int i;
+
+  for (i = 0; i < 128; i++)
+  {
+    pixel[(i < 64) ? i : (0x80 + i - 64)] = pixel_lut[1][*(uint16 *)&cram[i << 1] & 0x1FF];
+  }
+
+  pixel[0x40] = pixel_lut[1][*(uint16 *)&cram[(reg[7] & 0x7F) << 1] & 0x1FF];
+}
+
+static void mdp_draw_tiled(uint16 *out, int line, unsigned int nt, int w, int plane_b)
+{
+  static const int sizes[4] = {32, 64, 32, 128};
+  int sw = sizes[reg[16] & 3];
+  int sh = sizes[(reg[16] >> 4) & 3];
+  int hmode = reg[11] & 3;
+  unsigned int hs_addr = ((reg[13] & 0x3F) << 10) + (plane_b ? 2 : 0);
+  int hs, x;
+
+  if (hmode == 3)
+    hs_addr += line * 4;
+  else if (hmode != 0)
+    hs_addr += (line & ~7) * 4;
+
+  hs = mdp_vw(hs_addr) & 0x3FF;
+
+  for (x = 0; x < w; x++)
+  {
+    int vs_index = (reg[11] & 0x04) ? (((x >> 4) * 4 + (plane_b ? 2 : 0)) & 0x7E) : (plane_b ? 2 : 0);
+    int vs = *(uint16 *)&vsram[vs_index] & 0x3FF;
+    int px = (x - hs) & (sw * 8 - 1);
+    int py = (line + vs) & (sh * 8 - 1);
+    unsigned int entry = mdp_vw(nt + ((py >> 3) * sw + (px >> 3)) * 2);
+    int ix = (entry & 0x800) ? 7 - (px & 7) : (px & 7);
+    int iy = (entry & 0x1000) ? 7 - (py & 7) : (py & 7);
+    unsigned int c = mdp_tile_color(entry & 0x7FF, ix, iy);
+
+    out[x] = c ? (uint16)((((entry >> 13) & 3) << 4 | c) | ((entry & 0x8000) ? 0x100 : 0)) : 0;
+  }
+}
+
+static void mdp_draw_affine(uint16 *out, int line, unsigned int nt, int w, int plane_b)
+{
+  static const int shifts[4] = {5, 6, 5, 7};
+  int ws = shifts[reg[16] & 3];
+  int hs = shifts[(reg[16] >> 4) & 3];
+  int pw = 8 << ws;
+  int ph = 8 << hs;
+  unsigned int ctl = mdp_regs[0x20 + plane_b];
+  unsigned int tbl = (ctl & 0x1F) * 0x1000;
+  unsigned int e = (ctl & 0x20) ? tbl + line * 16 : tbl;
+  int dx = (int16)mdp_vw(e);
+  int dy = (int16)mdp_vw(e + 2);
+  int32 px = (int32)((mdp_vw(e + 8) << 16) | mdp_vw(e + 10));
+  int32 py = (int32)((mdp_vw(e + 12) << 16) | mdp_vw(e + 14));
+  int x;
+
+  if (!(ctl & 0x20))
+  {
+    px += line * (int16)mdp_vw(e + 4);
+    py += line * (int16)mdp_vw(e + 6);
+  }
+
+  for (x = 0; x < w; x++)
+  {
+    int tx = px >> 12;
+    int ty = py >> 12;
+    int fx, fy, col, row;
+    unsigned int entry, c;
+
+    if (ctl & 0x40)
+    {
+      tx &= pw - 1;
+      ty &= ph - 1;
+      fx = tx & 7;
+      fy = ty & 7;
+      col = tx >> 3;
+      row = ty >> 3;
+    }
+    else
+    {
+      if (tx < 0) { fx = 0; col = 0; }
+      else if (tx < pw) { fx = tx & 7; col = tx >> 3; }
+      else { fx = 7; col = (pw - 1) >> 3; }
+
+      if (ty < 0) { fy = 0; row = 0; }
+      else if (ty < ph) { fy = ty & 7; row = ty >> 3; }
+      else { fy = 7; row = (ph - 1) >> 3; }
+    }
+
+    entry = mdp_vw(nt + ((row << ws) + col) * 2);
+    c = mdp_tile_color(entry & 0x7FF, (entry & 0x800) ? 7 - fx : fx, (entry & 0x1000) ? 7 - fy : fy);
+    out[x] = c ? (uint16)((((entry >> 13) & 3) << 4 | c) | ((entry & 0x8000) ? 0x100 : 0)) : 0;
+
+    px += dx;
+    py += dy;
+  }
+}
+
+static void mdp_draw_plane(uint16 *out, int line, unsigned int nt, int w, int plane_b)
+{
+  if (mdp_regs[0x20 + plane_b] & 0x80)
+    mdp_draw_affine(out, line, nt, w, plane_b);
+  else
+    mdp_draw_tiled(out, line, nt, w, plane_b);
+}
+
+static void mdp_draw_window(uint16 *out, int line, unsigned int nt, int w, int x0, int x1)
+{
+  int sw = (w > 256) ? 64 : 32;
+  int x;
+
+  for (x = x0; x < x1; x++)
+  {
+    unsigned int entry = mdp_vw(nt + ((line >> 3) * sw + (x >> 3)) * 2);
+    int ix = (entry & 0x800) ? 7 - (x & 7) : (x & 7);
+    int iy = (entry & 0x1000) ? 7 - (line & 7) : (line & 7);
+    unsigned int c = mdp_tile_color(entry & 0x7FF, ix, iy);
+
+    out[x] = c ? (uint16)((((entry >> 13) & 3) << 4 | c) | ((entry & 0x8000) ? 0x100 : 0)) : 0;
+  }
+}
+
+static int mdp_draw_scaled_sprite(uint16 *out, int line, int w, unsigned int base)
+{
+  unsigned int w1 = mdp_vw(base + 2);
+  unsigned int w2 = mdp_vw(base + 4);
+  unsigned int w3 = mdp_vw(base + 6);
+  unsigned int table = (mdp_regs[0x24] & 0x1F) * 0x1000 + (w3 >> 9) * 16;
+  int ht = ((w1 >> 8) & 3) + 1;
+  int wt = ((w1 >> 10) & 3) + 1;
+  unsigned int wscale = mdp_vw(table) & 0x7FFF;
+  int step, div, ly, ry, trow, iy, t, xcur, hf, vf, pal;
+  unsigned int tile0;
+
+  step = wscale >> 6;
+  div = (mdp_vw(table + 6) & 0x7FFF) >> 6;
+  if (!div)
+    return 0;
+
+  ly = (line + 128 - (int)(mdp_vw(base) & 0x3FF)) & 0x3FF;
+  if (ly >= ((ht * div) >> 3))
+    return 0;
+
+  ry = ((ly * 0x40) & 0xFFFF) / div;
+  trow = ry >> 3;
+  iy = ry & 7;
+  vf = (w2 >> 12) & 1;
+  hf = (w2 >> 11) & 1;
+  if (trow > ht - 1)
+    trow = ht - 1;
+  if (vf)
+  {
+    trow = ht - 1 - trow;
+    iy = 7 - iy;
+  }
+
+  pal = ((w2 >> 13) & 3) + ((w1 & 0x4000) ? 4 : 0);
+  tile0 = (w2 & 0x7FF) + (((w1 >> 12) & 3) << 11);
+  xcur = (((int)(w3 & 0x1FF) - 128) * 8) + (hf ? step * wt : 0);
+
+  for (t = 0; t < wt; t++)
+  {
+    int xs, xe, n, j;
+    unsigned int tile = tile0 + t * ht + trow;
+
+    if (hf)
+    {
+      xe = xcur >> 3;
+      xcur -= step;
+      xs = xcur >> 3;
+    }
+    else
+    {
+      xs = xcur >> 3;
+      xcur += step;
+      xe = xcur >> 3;
+    }
+
+    n = xe - xs;
+
+    for (j = 0; j < n; j++)
+    {
+      int x = xs + j;
+      int src = (n == 8) ? j : (((2 * j + 1) * 4) / n);
+      unsigned int c;
+      int ci;
+
+      if ((x < 0) || (x >= w) || out[x])
+        continue;
+
+      c = mdp_tile_color(tile, hf ? 7 - src : src, iy);
+      if (!c)
+        continue;
+
+      ci = pal * 16 + c;
+      out[x] = (uint16)(((ci < 64) ? ci : (0x80 + ci - 64)) | ((w2 & 0x8000) ? 0x100 : 0));
+    }
+  }
+
+  return 1;
+}
+
+static void mdp_draw_sprites(uint16 *out, int line, int w)
+{
+  int h40 = (w > 256);
+  unsigned int sat = (reg[5] & (h40 ? 0x7E : 0x7F)) << 9;
+  int max_sprites = h40 ? 80 : 64;
+  int max_line = h40 ? 20 : 16;
+  int index = 0, parsed = 0, drawn = 0;
+
+  memset(out, 0, w * sizeof(uint16));
+
+  do
+  {
+    unsigned int base = sat + index * 8;
+    unsigned int y = mdp_vw(base) & 0x3FF;
+    unsigned int w1 = mdp_vw(base + 2);
+    int ht = ((w1 >> 8) & 3) + 1;
+    int wt = ((w1 >> 10) & 3) + 1;
+    int ly = line + 128 - (int)y;
+
+    if (mdp_regs[0x24] & 0x80)
+    {
+      if (drawn >= max_line)
+        break;
+      drawn += mdp_draw_scaled_sprite(out, line, w, base);
+    }
+    else if ((ly >= 0) && (ly < ht * 8))
+    {
+      unsigned int w2 = mdp_vw(base + 4);
+      int sx = (int)(mdp_vw(base + 6) & 0x1FF) - 128;
+      int vf = (w2 >> 12) & 1;
+      int hf = (w2 >> 11) & 1;
+      int pal = ((w2 >> 13) & 3) + ((w1 & 0x4000) ? 4 : 0);
+      unsigned int tile0 = (w2 & 0x7FF) + (((w1 >> 12) & 3) << 11);
+      int row = vf ? ht - 1 - (ly >> 3) : (ly >> 3);
+      int iy = vf ? 7 - (ly & 7) : (ly & 7);
+      int col;
+
+      if (drawn >= max_line)
+        break;
+      drawn++;
+
+      for (col = 0; col < wt * 8; col++)
+      {
+        int x = sx + col;
+        int tc = hf ? wt - 1 - (col >> 3) : (col >> 3);
+        int ix = hf ? 7 - (col & 7) : (col & 7);
+        unsigned int c;
+        int ci;
+
+        if ((x < 0) || (x >= w) || out[x])
+          continue;
+
+        c = mdp_tile_color(tile0 + tc * ht + row, ix, iy);
+        if (!c)
+          continue;
+
+        ci = pal * 16 + c;
+        out[x] = (uint16)(((ci < 64) ? ci : (0x80 + ci - 64)) | ((w2 & 0x8000) ? 0x100 : 0));
+      }
+    }
+
+    index = w1 & 0x7F;
+    parsed++;
+  }
+  while (index && (parsed < max_sprites));
+}
+
+static void mdp_render_line(int line)
+{
+  uint8 *lb = &linebuf[0][0x20];
+  int w = bitmap.viewport.w;
+
+  mdp_update_pixels();
+
+  if (reg[1] & 0x40)
+  {
+    int h40 = (w > 256);
+    unsigned int nt_a = (reg[2] & 0x38) << 10;
+    unsigned int nt_b = (reg[4] & 0x07) << 13;
+    unsigned int nt_w = (reg[3] & (h40 ? 0x3C : 0x3E)) << 10;
+    int hpos = (reg[17] & 0x1F) * 16;
+    int vpos = (reg[18] & 0x1F) * 8;
+    int vact = (reg[18] & 0x80) ? (line >= vpos) : (line < vpos);
+    int wx0, wx1, x;
+
+    mdp_draw_plane(mdp_plane_b, line, nt_b, w, 1);
+    mdp_draw_plane(mdp_plane_a, line, nt_a, w, 0);
+
+    if (vact)
+    {
+      wx0 = 0;
+      wx1 = w;
+    }
+    else if (reg[17] & 0x80)
+    {
+      wx0 = (hpos < w) ? hpos : w;
+      wx1 = w;
+    }
+    else
+    {
+      wx0 = 0;
+      wx1 = (hpos < w) ? hpos : w;
+    }
+
+    if (wx1 > wx0)
+      mdp_draw_window(mdp_plane_a, line, nt_w, w, wx0, wx1);
+
+    mdp_draw_sprites(mdp_sprites, line, w);
+
+    for (x = 0; x < w; x++)
+    {
+      unsigned int b = mdp_plane_b[x];
+      unsigned int a = mdp_plane_a[x];
+      unsigned int s = mdp_sprites[x];
+      unsigned int c = 0x40;
+
+      if (b && !(b & 0x100)) c = b & 0xFF;
+      if (a && !(a & 0x100)) c = a & 0xFF;
+      if (s && !(s & 0x100)) c = s & 0xFF;
+      if (b & 0x100) c = b & 0xFF;
+      if (a & 0x100) c = a & 0xFF;
+      if (s & 0x100) c = s & 0xFF;
+
+      lb[x] = c;
+    }
+
+    if (bitmap.viewport.x > 0)
+    {
+      memset(&linebuf[0][0x20 - bitmap.viewport.x], 0x40, bitmap.viewport.x);
+      memset(&linebuf[0][0x20 + w], 0x40, bitmap.viewport.x);
+    }
+  }
+  else
+  {
+    memset(&linebuf[0][0x20 - bitmap.viewport.x], 0x40, w + 2 * bitmap.viewport.x);
+  }
+
+  remap_line(line);
 }

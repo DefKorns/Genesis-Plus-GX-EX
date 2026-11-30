@@ -7769,7 +7769,7 @@ static void m68k_op_divs_16_d(void)
     return;
   }
   FLAG_C = CFLAG_CLEAR;
-  m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+  m68ki_zero_divide();
 }
 
 
@@ -7812,7 +7812,7 @@ static void m68k_op_divs_16_ai(void)
     return;
   }
   FLAG_C = CFLAG_CLEAR;
-  m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+  m68ki_zero_divide();
 }
 
 
@@ -7855,7 +7855,7 @@ static void m68k_op_divs_16_pi(void)
     return;
   }
   FLAG_C = CFLAG_CLEAR;
-  m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+  m68ki_zero_divide();
 }
 
 
@@ -7898,7 +7898,7 @@ static void m68k_op_divs_16_pd(void)
     return;
   }
   FLAG_C = CFLAG_CLEAR;
-  m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+  m68ki_zero_divide();
 }
 
 
@@ -7941,7 +7941,7 @@ static void m68k_op_divs_16_di(void)
     return;
   }
   FLAG_C = CFLAG_CLEAR;
-  m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+  m68ki_zero_divide();
 }
 
 
@@ -7984,7 +7984,7 @@ static void m68k_op_divs_16_ix(void)
     return;
   }
   FLAG_C = CFLAG_CLEAR;
-  m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+  m68ki_zero_divide();
 }
 
 
@@ -8027,7 +8027,7 @@ static void m68k_op_divs_16_aw(void)
     return;
   }
   FLAG_C = CFLAG_CLEAR;
-  m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+  m68ki_zero_divide();
 }
 
 
@@ -8070,7 +8070,7 @@ static void m68k_op_divs_16_al(void)
     return;
   }
   FLAG_C = CFLAG_CLEAR;
-  m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+  m68ki_zero_divide();
 }
 
 
@@ -8113,7 +8113,7 @@ static void m68k_op_divs_16_pcdi(void)
     return;
   }
   FLAG_C = CFLAG_CLEAR;
-  m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+  m68ki_zero_divide();
 }
 
 
@@ -8156,7 +8156,7 @@ static void m68k_op_divs_16_pcix(void)
     return;
   }
   FLAG_C = CFLAG_CLEAR;
-  m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+  m68ki_zero_divide();
 }
 
 
@@ -8199,7 +8199,7 @@ static void m68k_op_divs_16_i(void)
     return;
   }
   FLAG_C = CFLAG_CLEAR;
-  m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+  m68ki_zero_divide();
 }
 
 
@@ -8230,7 +8230,7 @@ static void m68k_op_divu_16_d(void)
     return;
   }
   FLAG_C = CFLAG_CLEAR;
-  m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+  m68ki_zero_divide();
 }
 
 
@@ -8261,7 +8261,7 @@ static void m68k_op_divu_16_ai(void)
     return;
   }
   FLAG_C = CFLAG_CLEAR;
-  m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+  m68ki_zero_divide();
 }
 
 
@@ -8292,7 +8292,7 @@ static void m68k_op_divu_16_pi(void)
     return;
   }
   FLAG_C = CFLAG_CLEAR;
-  m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+  m68ki_zero_divide();
 }
 
 
@@ -8323,7 +8323,7 @@ static void m68k_op_divu_16_pd(void)
     return;
   }
   FLAG_C = CFLAG_CLEAR;
-  m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+  m68ki_zero_divide();
 }
 
 
@@ -8354,7 +8354,7 @@ static void m68k_op_divu_16_di(void)
     return;
   }
   FLAG_C = CFLAG_CLEAR;
-  m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+  m68ki_zero_divide();
 }
 
 
@@ -8385,7 +8385,7 @@ static void m68k_op_divu_16_ix(void)
     return;
   }
   FLAG_C = CFLAG_CLEAR;
-  m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+  m68ki_zero_divide();
 }
 
 
@@ -8416,7 +8416,7 @@ static void m68k_op_divu_16_aw(void)
     return;
   }
   FLAG_C = CFLAG_CLEAR;
-  m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+  m68ki_zero_divide();
 }
 
 
@@ -8447,7 +8447,7 @@ static void m68k_op_divu_16_al(void)
     return;
   }
   FLAG_C = CFLAG_CLEAR;
-  m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+  m68ki_zero_divide();
 }
 
 
@@ -8478,7 +8478,7 @@ static void m68k_op_divu_16_pcdi(void)
     return;
   }
   FLAG_C = CFLAG_CLEAR;
-  m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+  m68ki_zero_divide();
 }
 
 
@@ -8509,7 +8509,7 @@ static void m68k_op_divu_16_pcix(void)
     return;
   }
   FLAG_C = CFLAG_CLEAR;
-  m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+  m68ki_zero_divide();
 }
 
 
@@ -8540,7 +8540,7 @@ static void m68k_op_divu_16_i(void)
     return;
   }
   FLAG_C = CFLAG_CLEAR;
-  m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+  m68ki_zero_divide();
 }
 
 
